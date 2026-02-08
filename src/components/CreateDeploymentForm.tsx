@@ -12,16 +12,17 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import type { CreateDeploymentRequest } from '@/types';
 
-// Validation
+// Updated Validation Schema
 const formSchema = z.object({
   name: z.string().min(3).max(63).regex(/^[a-z0-9][a-z0-9-_]*[a-z0-9]$/, 'Alphanumeric only'),
   model: z.string(),
   openaiApiKey: z.string().optional(),
   anthropicApiKey: z.string().optional(),
+  googleApiKey: z.string().optional(), // Added
   telegramBotToken: z.string().optional(),
-}).refine(data => data.openaiApiKey || data.anthropicApiKey, {
+}).refine(data => data.openaiApiKey || data.anthropicApiKey || data.googleApiKey, {
   message: "Please provide at least one API key",
-  path: ["openaiApiKey"],
+  path: ["googleApiKey"],
 });
 
 type FormData = z.infer<typeof formSchema>;
@@ -41,9 +42,10 @@ export function CreateDeploymentForm({ onSubmit, isLoading }: Props) {
     resolver: zodResolver(formSchema),
     defaultValues: {
       name: '',
-      model: 'anthropic/claude-3-5-sonnet',
+      model: 'google/gemini-1.5-flash', // Default to free/fast model
       openaiApiKey: '',
       anthropicApiKey: '',
+      googleApiKey: '',
       telegramBotToken: '',
     },
   });
@@ -51,8 +53,8 @@ export function CreateDeploymentForm({ onSubmit, isLoading }: Props) {
   const next = async (target: Step) => {
     let valid = false;
     if (step === 'basics') valid = await form.trigger(['name', 'model']);
-    if (step === 'keys') valid = await form.trigger(['openaiApiKey', 'anthropicApiKey']);
-    if (step === 'channels') valid = true; // optional
+    if (step === 'keys') valid = await form.trigger(['openaiApiKey', 'anthropicApiKey', 'googleApiKey']);
+    if (step === 'channels') valid = true;
 
     if (valid) {
       setDirection(1);
@@ -72,13 +74,12 @@ export function CreateDeploymentForm({ onSubmit, isLoading }: Props) {
   };
 
   const handleFormSubmit = (data: FormData) => {
-    // Explicitly construct the request object to match CreateDeploymentRequest type
-    // We treat empty strings as undefined to keep the backend clean
     const requestData: CreateDeploymentRequest = {
       name: data.name,
       model: data.model,
       openaiApiKey: data.openaiApiKey || undefined, 
       anthropicApiKey: data.anthropicApiKey || undefined,
+      googleApiKey: data.googleApiKey || undefined, // Added
       telegramBotToken: data.telegramBotToken || undefined,
     };
     onSubmit(requestData);
@@ -129,10 +130,10 @@ export function CreateDeploymentForm({ onSubmit, isLoading }: Props) {
                           </SelectTrigger>
                         </FormControl>
                         <SelectContent>
-                          <SelectItem value="anthropic/claude-3-5-sonnet">Claude 3.5 Sonnet (Recommended)</SelectItem>
-                          <SelectItem value="anthropic/claude-3-opus">Claude 3 Opus</SelectItem>
+                          <SelectItem value="google/gemini-1.5-flash">Gemini 1.5 Flash (Fastest)</SelectItem>
+                          <SelectItem value="google/gemini-1.5-pro">Gemini 1.5 Pro (Reasoning)</SelectItem>
+                          <SelectItem value="anthropic/claude-3-5-sonnet">Claude 3.5 Sonnet</SelectItem>
                           <SelectItem value="openai/gpt-4o">GPT-4o</SelectItem>
-                          <SelectItem value="openai/gpt-4-turbo">GPT-4 Turbo</SelectItem>
                         </SelectContent>
                       </Select>
                       <FormDescription>The brain of your agent.</FormDescription>
@@ -144,11 +145,23 @@ export function CreateDeploymentForm({ onSubmit, isLoading }: Props) {
               {/* STEP 2: KEYS */}
               {step === 'keys' && (
                 <motion.div key="keys" custom={direction} variants={slideVariants} initial="enter" animate="center" exit="exit" className="space-y-4">
-                  <Tabs defaultValue={form.watch('model').includes('openai') ? 'openai' : 'anthropic'}>
-                    <TabsList className="grid w-full grid-cols-2">
+                  <Tabs defaultValue="google">
+                    <TabsList className="grid w-full grid-cols-3">
+                      <TabsTrigger value="google">Google</TabsTrigger>
                       <TabsTrigger value="anthropic">Anthropic</TabsTrigger>
                       <TabsTrigger value="openai">OpenAI</TabsTrigger>
                     </TabsList>
+                    
+                    <TabsContent value="google">
+                      <FormField control={form.control} name="googleApiKey" render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Google Gemini API Key</FormLabel>
+                          <FormControl><Input {...field} type="password" placeholder="AIza..." /></FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )} />
+                    </TabsContent>
+
                     <TabsContent value="anthropic">
                       <FormField control={form.control} name="anthropicApiKey" render={({ field }) => (
                         <FormItem>
@@ -158,6 +171,7 @@ export function CreateDeploymentForm({ onSubmit, isLoading }: Props) {
                         </FormItem>
                       )} />
                     </TabsContent>
+
                     <TabsContent value="openai">
                       <FormField control={form.control} name="openaiApiKey" render={({ field }) => (
                         <FormItem>
